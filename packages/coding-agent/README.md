@@ -62,7 +62,7 @@ To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi
 Clone the repository, install its dependencies, and run Pi from source:
 
 ```bash
-git clone https://github.com/earendil-works/pi
+git clone https://github.com/janbam/pi-classic.git
 cd pi-classic
 npm install --ignore-scripts
 ./pi-test.sh
