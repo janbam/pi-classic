@@ -21,8 +21,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The folders `scripts/check.mjs` runs Biome in, the deepest first: a file is checked with the first one it is under.
-const BIOME_FOLDERS = ["apps/roam/", ""];
 const BIOME_CHECK = fileURLToPath(new URL("./biome-check.mjs", import.meta.url));
 
 const command = process.argv[2];
@@ -117,44 +115,37 @@ function statePath() {
 
 /**
  * The staged files whose staged text Biome would change. Each is written, its blob streamed by git (a file may exceed
- * any pipe buffer), at its path in a temporary copy of the folder it is checked in, beside that folder's biome.json,
- * and `biome-check.mjs --write` runs there: the check's own code path, on files, since Biome's stdin output passes
- * through its console's ASCII fallback (a staged "✖" comes back "×"). A file outside the includes stays as it
- * is. Lint errors that need no fix are the check's to report, in the working copy, so the run's status counts only
- * when it crashed.
+ * any pipe buffer), at its path in a temporary folder, beside a copy of biome.json, and `biome-check.mjs --write` runs
+ * there: the check's own code path, on files, since Biome's stdin output passes through its console's ASCII fallback
+ * (a staged "✖" comes back "×"). A file outside the includes stays as it is. Lint errors that need no fix are the
+ * check's to report, in the working copy, so the run's status counts only when it crashed.
  */
 function unformattedEntries(entries) {
-	const unformatted = [];
-	for (const folder of BIOME_FOLDERS) {
-		const inFolder = entries.filter((entry) => BIOME_FOLDERS.find((prefix) => entry.path.startsWith(prefix)) === folder);
-		if (inFolder.length === 0) continue;
-		const root = mkdtempSync(join(tmpdir(), "pi-pre-commit-biome-"));
-		try {
-			copyFileSync(join(folder, "biome.json"), join(root, "biome.json"));
-			const files = inFolder.map((entry) => {
-				const relative = entry.path.slice(folder.length);
-				const file = join(root, relative);
-				mkdirSync(dirname(file), { recursive: true });
-				const fd = openSync(file, "w");
-				try {
-					execFileSync("git", ["cat-file", "blob", entry.blob], { stdio: ["ignore", fd, "inherit"] });
-				} finally {
-					closeSync(fd);
-				}
-				return { entry, relative, file, text: readFileSync(file) };
-			});
-			const result = spawnSync(
-				process.execPath,
-				[BIOME_CHECK, "--write", "--", ...files.map(({ relative }) => relative)],
-				// Its diagnostics name the temporary copies, and the check reports them for the working copy.
-				{ cwd: root, stdio: "ignore" },
-			);
-			if (result.error) throw result.error;
-			if (result.signal !== null) throw new Error(`biome-check.mjs ended by ${result.signal}`);
-			for (const { entry, file, text } of files) if (!readFileSync(file).equals(text)) unformatted.push(entry);
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
+	if (entries.length === 0) return [];
+	const root = mkdtempSync(join(tmpdir(), "pi-pre-commit-biome-"));
+	try {
+		copyFileSync("biome.json", join(root, "biome.json"));
+		const files = entries.map((entry) => {
+			const file = join(root, entry.path);
+			mkdirSync(dirname(file), { recursive: true });
+			const fd = openSync(file, "w");
+			try {
+				execFileSync("git", ["cat-file", "blob", entry.blob], { stdio: ["ignore", fd, "inherit"] });
+			} finally {
+				closeSync(fd);
+			}
+			return { entry, file, text: readFileSync(file) };
+		});
+		const result = spawnSync(
+			process.execPath,
+			[BIOME_CHECK, "--write", "--", ...entries.map(({ path }) => path)],
+			// Its diagnostics name the temporary copies, and the check reports them for the working copy.
+			{ cwd: root, stdio: "ignore" },
+		);
+		if (result.error) throw result.error;
+		if (result.signal !== null) throw new Error(`biome-check.mjs ended by ${result.signal}`);
+		return files.filter(({ file, text }) => !readFileSync(file).equals(text)).map(({ entry }) => entry);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
-	return unformatted;
 }
