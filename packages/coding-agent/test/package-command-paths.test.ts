@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ModelsError } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ENV_AGENT_DIR, getPackageDir, PACKAGE_NAME } from "../src/config.ts";
+import { ENV_AGENT_DIR, PACKAGE_NAME } from "../src/config.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
 import { DefaultPackageManager, type ResolvedPaths } from "../src/core/package-manager.ts";
 import { InMemorySettingsStorage, SettingsManager } from "../src/core/settings-manager.ts";
@@ -624,7 +625,11 @@ describe("package commands", () => {
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(existsSync(recordPath)).toBe(false);
 		expect(updateSpy).toHaveBeenCalledTimes(updatesExtensions ? 1 : 0);
-		expect(logSpy.mock.calls.join("\n")).toContain(getPackageDir());
+		// The commands belong in the repository root, where the build covers every package.
+		const root = fileURLToPath(new URL("../../..", import.meta.url)).replace(/[\\/]$/, "");
+		expect(logSpy.mock.calls.join("\n")).toContain(
+			`cd ${root}\n  git pull\n  npm ci --ignore-scripts\n  npm run build`,
+		);
 		expect(process.exitCode).toBeUndefined();
 	});
 

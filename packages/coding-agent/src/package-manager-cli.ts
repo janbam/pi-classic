@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ModelsError } from "@earendil-works/pi-ai";
 import chalk from "chalk";
 import { selectConfig } from "./cli/config-selector.ts";
@@ -353,7 +353,12 @@ function updateTargetIncludesExtensions(target: UpdateTarget): boolean {
  */
 function printSourceBuildUpdate(): void {
 	console.log(`${APP_NAME} ${VERSION} is a build of janbam/pi-classic, which has no releases to update from.`);
-	console.log(`To update it, pull its checkout and build again: ${getPackageDir()}`);
+	// Build from the repository root: a build of this package alone leaves its siblings and the model catalog old.
+	console.log("To update it, run in its checkout:");
+	console.log(`  cd ${resolve(getPackageDir(), "../..")}`);
+	console.log("  git pull");
+	console.log("  npm ci --ignore-scripts");
+	console.log("  npm run build");
 }
 
 async function refreshModelCatalogs(agentDir: string): Promise<void> {
