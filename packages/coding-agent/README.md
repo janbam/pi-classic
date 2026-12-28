@@ -8,9 +8,9 @@
   <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square&logo=npm&logoColor=white" /></a>
 </p>
 
-> New issues and PRs from new contributors are closed automatically. Maintainers review closed submissions daily. See [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md).
-
 # Pi
+
+> **This is a hard fork.** `janbam/pi-classic` was taken from [earendil-works/pi](https://github.com/earendil-works/pi) at v1.12.0 and goes its own way since: one person's daily build of the terminal agent, with no releases, no support and no merges from upstream. Pi is the work of Mario Zechner and its contributors. If you are looking for Pi, go to [the original](https://github.com/earendil-works/pi). What differs is recorded in [JANBAM_DOCS/FORK_MODS.md](../../JANBAM_DOCS/FORK_MODS.md).
 
 Pi is a minimal, extensible agent harness that you can make your own.
 
@@ -20,31 +20,18 @@ Pi ships with powerful defaults but skips features like sub-agents and plan mode
 
 Use Pi [interactively](docs/usage.md), automate it in [print or JSON mode](docs/cli.md), control it over [RPC](docs/rpc.md), or build apps with the [Pi TypeScript SDK](docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
 
-This checkout is the janbam fork. Its deliberate differences from upstream are recorded in [Fork Modifications](../../JANBAM_DOCS/FORK_MODS.md).
-
 ## Getting started
 
-Install the command-line interface:
+The installers and packages on pi.dev and npm are the original Pi. This fork is built from source, with Node.js 22.19 or newer:
 
 ```bash
-curl -fsSL https://pi.dev/install.sh | sh
+git clone https://github.com/janbam/pi-classic.git
+cd pi-classic
+npm ci --ignore-scripts
+npm run build
 ```
 
-On Windows:
-
-```shell
-powershell -c "irm https://pi.dev/install.ps1 | iex"
-```
-
-The installer pins all dependencies and updates Pi with `pi update`. Alternatively, install directly with npm, which does not pin transitive dependencies:
-
-```bash
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
-```
-
-Pi requires Node.js 22.19 or newer. The macOS, Linux, and Windows installers can install it if needed. Pi does not require dependency lifecycle scripts for a normal npm installation.
-
-On macOS and Linux, Nix users can install the latest release with `nix profile add github:earendil-works/pi/stable`. See the [quickstart](docs/quickstart.md#1-install-pi) for updating and pinning releases.
+Then start it with `node /path/to/pi-classic/packages/coding-agent/dist/cli.js`, or put a small script named `pi` on your `PATH` that does. To update, pull and build again. Below, `pi` stands for that command.
 
 Start Pi in the directory where you want it to work:
 
@@ -76,7 +63,7 @@ Clone the repository, install its dependencies, and run Pi from source:
 
 ```bash
 git clone https://github.com/earendil-works/pi
-cd pi
+cd pi-classic
 npm install --ignore-scripts
 ./pi-test.sh
 ```
@@ -90,7 +77,7 @@ npm run check
 ./test.sh
 ```
 
-Read [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md) before opening an issue or pull request. It defines the contribution gate, issue quality bar, and required checks. Read [AGENTS.md](https://github.com/earendil-works/pi/blob/main/AGENTS.md) for repository-specific implementation, testing, dependency, and release rules.
+See [AGENTS.md](../../AGENTS.md) for the rules of this repository.
 
 ## License
 

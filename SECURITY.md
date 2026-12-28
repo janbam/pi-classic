@@ -23,11 +23,10 @@ coding agent trivially and this cannot be protected against.
 
 ## Reporting a Vulnerability
 
-If you believe you found a security vulnerability in pi or another package in
-this repository, please report it privately by either:
-
-- Emailing `security@earendil.com`, or
-- Opening a private report through GitHub Security Advisories for this repository
+This is a hard fork of [earendil-works/pi](https://github.com/earendil-works/pi), kept
+by one person. A vulnerability that is also in the original belongs to its maintainers;
+see the security policy there. For one that exists only here, open an issue that asks
+for a private channel, without details.
 
 Please include:
 
@@ -36,14 +35,13 @@ Please include:
 - Affected package, version, commit, or configuration
 - Any known mitigations
 
-Do not open a public issue for security-sensitive reports.  We will review
-reports and coordinate disclosure as appropriate.
+Do not put details of a security-sensitive report into a public issue.
 
 ## Scope
 
 Security issues in the distributed packages, command-line tools, APIs, and
-repository code are in scope as well as earendil operated infrastructure
-on `pi.dev`.
+repository code are in scope.  `pi.dev` and other Earendil infrastructure belong to
+the original project.
 
 ## Out Of Scope
 

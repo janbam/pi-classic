@@ -1,6 +1,8 @@
 # Fork Modifications
 
-Deliberate behavioral divergences of this fork (`janbam/pi-mono`) from upstream. Each entry records what changed, why, and where the change lives.
+Deliberate behavioral divergences of this fork (once `janbam/pi-mono`, now `janbam/pi-classic`) from upstream. Each entry records what changed, why, and where the change lives.
+
+This file records the differences up to the split at v1.12.0 on 28 December 2026. Since then this is a hard fork: no upstream merges, so "upstream" and the merge notes below describe the past. Git history and the changelogs record later changes. Packages and apps named here that no longer exist (`packages/durable`, `packages/chord`, `packages/env`, `apps/`) were removed right after the split.
 
 ## Local pi-ai usage log
 

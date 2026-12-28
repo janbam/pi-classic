@@ -1,5 +1,5 @@
 ---
-description: Audit changelog entries before release
+description: Audit changelog entries
 ---
 Audit changelog entries for all commits since the last release.
 
@@ -25,7 +25,7 @@ Audit changelog entries for all commits since the last release.
    - Skip: changes to generated model catalogs (for example `packages/ai/src/models.generated.ts`) unless accompanied by an intentional product-facing change in non-generated source/docs.
    - Determine which package(s) the commit affects (use `git show <hash> --stat`)
    - Verify a changelog entry exists in the affected package(s)
-   - For external contributions (PRs), verify format: `Description ([#N](url) by [@user](url))`
+   - For a change picked from upstream, verify that the entry names its source
 
 5. **Cross-package duplication rule:**
    Changes in `ai`, `agent` or `tui` that affect end users should be duplicated to `coding-agent` changelog, since coding-agent is the user-facing package that depends on them.
@@ -50,5 +50,5 @@ Sections (in order):
 - `### Removed` - Removed features
 
 Attribution:
-- Internal: `Fixed foo ([#123](https://github.com/earendil-works/pi/issues/123))`
-- External: `Added bar ([#456](https://github.com/earendil-works/pi/pull/456) by [@user](https://github.com/user))`
+- From our issues: `Fixed foo ([#123](https://github.com/janbam/pi-classic/issues/123))`
+- Picked from upstream: `Added bar (from [earendil-works/pi#456](https://github.com/earendil-works/pi/pull/456))`
