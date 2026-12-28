@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- Fixed OpenCode Go costs falling back to list prices once pi.dev's model list was newer than the build ([#15](https://github.com/janbam/pi-classic/issues/15)).
 - Fixed `--system-prompt ""` silently falling back to the built-in coding prompt: an explicit empty string now produces an empty base prompt with appends, context files, and skills still applied. `--append-system-prompt ""` likewise disables appended prompts entirely, replacing `APPEND_SYSTEM.md` discovery.
 - Fixed a large system prompt blocking compaction even with `compaction.compactSmallSessions` enabled. The recent-message budget now counts conversation history only.
 - Fixed a reopened or redrawn chat giving no sign that earlier messages were compacted: the summary is drawn below the messages it kept, so the "[earlier messages compacted]" box now shows there too, not only right after a compaction.

@@ -29,10 +29,36 @@ function isSupportedModelType(model: { type?: unknown }): boolean {
 	);
 }
 
+/** Identifies a model within its provider: one id can exist once per model type. */
+function modelKey(model: AnyModel): string {
+	return `${getModelType(model)}\0${model.id}`;
+}
+
 function mergeModels<TModel extends AnyModel>(baseline: readonly TModel[], dynamic: readonly TModel[]): TModel[] {
 	const merged = new Map<string, TModel>();
-	for (const model of [...baseline, ...dynamic]) merged.set(`${getModelType(model)}\0${model.id}`, model);
+	for (const model of [...baseline, ...dynamic]) merged.set(modelKey(model), model);
 	return [...merged.values()];
+}
+
+/**
+ * Providers whose bundled costs carry a meaning pi.dev's list prices lack. OpenCode Go costs are scaled by the plan's
+ * monthly allowance when the catalog is generated (`packages/ai/catalog/sources/opencode-go.ts`).
+ */
+const LOCAL_COST_PROVIDERS: ReadonlySet<string> = new Set(["opencode-go"]);
+
+/**
+ * Give overlay models of `LOCAL_COST_PROVIDERS` the cost of their bundled counterpart. Every other field, and a model
+ * the bundle does not know, stays as pi.dev serves it.
+ */
+function keepLocalCosts(provider: Provider, overlay: readonly AnyModel[]): readonly AnyModel[] {
+	if (!LOCAL_COST_PROVIDERS.has(provider.id)) return overlay;
+	const bundled = new Map<string, AnyModel>(
+		(provider.getAllModels?.() ?? provider.getModels()).map((model) => [modelKey(model), model]),
+	);
+	return overlay.map((model) => {
+		const local = bundled.get(modelKey(model));
+		return local ? { ...model, cost: local.cost } : model;
+	});
 }
 
 function parseCatalog(providerId: string, value: unknown): AnyModel[] {
@@ -128,7 +154,11 @@ export function withRemoteCatalog(
 		refreshModelsAuth: "configured",
 		refreshModels: async (context) => {
 			const stored = context.stored;
-			const restored = remoteModels(stored, localGeneratedAt).filter((model) => model.provider === provider.id);
+			// The store keeps what pi.dev served; local costs go back on at every load, so a cached overlay follows a new build.
+			const restored = keepLocalCosts(
+				provider,
+				remoteModels(stored, localGeneratedAt).filter((model) => model.provider === provider.id),
+			);
 			if (
 				!(await context.publish({
 					update: () => {
@@ -183,7 +213,7 @@ export function withRemoteCatalog(
 			const catalog = await readCatalog(provider.id, response);
 			if (context.signal.aborted) return;
 			const entry: ModelsStoreEntry = { ...catalog, checkedAt };
-			const published = remoteModels(entry, localGeneratedAt);
+			const published = keepLocalCosts(provider, remoteModels(entry, localGeneratedAt));
 			await context.publish({
 				persist: entry,
 				update: () => {
