@@ -83,7 +83,7 @@ function collectEnvironment() {
 			ssh: Boolean(process.env.SSH_CONNECTION || process.env.SSH_CLIENT || process.env.SSH_TTY),
 			ci: Boolean(process.env.CI),
 		},
-		// Names help diagnose configuration; values never leave the machine.
+		// Names help diagnose configuration; values stay out of the report.
 		piEnvironmentVariables: Object.keys(process.env)
 			.filter((name) => name.startsWith("PI_"))
 			.sort(),
@@ -230,49 +230,33 @@ export interface BugReportBundle {
 	diagnostics: BugReportDiagnostics;
 	sessionJsonl?: string;
 	summary?: string;
+	/** Text of a GitHub issue that was drafted but not created. */
+	issueDraft?: string;
 }
 
-export interface BugReportSessionEntryData {
-	id: string;
-	createdAt: string;
-	hint: string | null;
-	sessionIncluded: boolean;
-	summaryIncluded: boolean;
-	delivery: "zip" | "upload";
-	path?: string;
-}
+/** What the session remembers about a finished report. */
+export type BugReportSessionEntryData =
+	| {
+			delivery: "zip";
+			id: string;
+			createdAt: string;
+			hint: string | null;
+			sessionIncluded: boolean;
+			summaryIncluded: boolean;
+			path: string;
+	  }
+	| { delivery: "issue"; createdAt: string; url: string };
 
-interface BugReportFile {
-	name: string;
-	contentType: string;
-	data: string;
-}
-
-/** Files shared by upload and zip export. */
-export function bugReportFiles(bundle: BugReportBundle): BugReportFile[] {
-	const files: BugReportFile[] = [
-		{ name: "report.json", contentType: "application/json", data: `${JSON.stringify(bundle.metadata, null, 2)}\n` },
-		{
-			name: "diagnostics.json",
-			contentType: "application/json",
-			data: `${JSON.stringify(bundle.diagnostics, null, 2)}\n`,
-		},
-	];
-	if (bundle.sessionJsonl !== undefined) {
-		files.push({ name: "session.jsonl", contentType: "application/x-ndjson", data: bundle.sessionJsonl });
-	}
-	if (bundle.summary !== undefined) {
-		files.push({
-			name: "summary.md",
-			contentType: "text/markdown",
-			data: bundle.summary.endsWith("\n") ? bundle.summary : `${bundle.summary}\n`,
-		});
-	}
-	return files;
-}
-
+/** Write the full report as a zip archive. It stays on this machine. */
 export function writeBugReportArchive(bundle: BugReportBundle, filePath: string): Promise<void> {
-	return writeZipArchive(filePath, bugReportFiles(bundle));
+	const files = [
+		{ name: "report.json", data: `${JSON.stringify(bundle.metadata, null, 2)}\n` },
+		{ name: "diagnostics.json", data: `${JSON.stringify(bundle.diagnostics, null, 2)}\n` },
+	];
+	if (bundle.sessionJsonl !== undefined) files.push({ name: "session.jsonl", data: bundle.sessionJsonl });
+	if (bundle.summary !== undefined) files.push({ name: "summary.md", data: `${bundle.summary}\n` });
+	if (bundle.issueDraft !== undefined) files.push({ name: "issue.md", data: `${bundle.issueDraft}\n` });
+	return writeZipArchive(filePath, files);
 }
 
 export function bugReportArchiveFileName(id: string): string {
@@ -297,7 +281,7 @@ Numbered list, as specific as the transcript allows.
 ## Relevant details
 Tool calls involved, files touched, model behavior, anything else that helps a developer reproduce or locate the problem.
 
-Do not include file contents, secrets, or credentials from the transcript; refer to files by path only. Keep the report factual and concise.`;
+The report may be published. Do not include file contents, secrets, credentials, or personal data from the transcript; refer to files by relative path only. Keep the report factual and concise.`;
 
 function selectMessages(messages: readonly AgentMessage[], tokenBudget: number): AgentMessage[] {
 	const selected: AgentMessage[] = [];
@@ -326,7 +310,7 @@ interface GenerateBugReportSummaryOptions {
 	sessionId?: string;
 }
 
-/** Ask the session model for a report when the user does not share the transcript. */
+/** Ask the session model to describe the problem, for an issue or a report without the transcript. */
 export async function generateBugReportSummary(options: GenerateBugReportSummaryOptions): Promise<string> {
 	const { model } = options;
 	const contextWindow = model.contextWindow > 0 ? model.contextWindow : 128_000;

@@ -21,6 +21,8 @@ import { keyHint } from "./keybinding-hints.ts";
 
 export interface ExtensionEditorOptions extends EditorOptions {
 	description?: string;
+	/** Where the cursor starts in the prefilled text; the end by default. */
+	cursorPlacement?: "start" | "end";
 }
 
 export class ExtensionEditorComponent extends Container implements Focusable {
@@ -63,7 +65,7 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 			(process.platform === "win32" ? "notepad" : "nano");
 		this.onSubmitCallback = onSubmit;
 		this.onCancelCallback = onCancel;
-		const { description, ...editorOptions } = options ?? {};
+		const { description, cursorPlacement, ...editorOptions } = options ?? {};
 
 		// Add top border
 		this.addChild(new DynamicBorder());
@@ -80,7 +82,7 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 		// Create editor
 		this.editor = new Editor(tui, getEditorTheme(), editorOptions);
 		if (prefill) {
-			this.editor.setText(prefill);
+			this.editor.setText(prefill, cursorPlacement);
 		}
 		// Wire up Enter to submit (Shift+Enter for newlines, like the main editor)
 		this.editor.onSubmit = (text: string) => {

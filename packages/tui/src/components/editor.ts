@@ -265,6 +265,8 @@ export interface EditorTheme {
 export interface EditorOptions {
 	paddingX?: number;
 	autocompleteMaxVisible?: number;
+	/** Show a large paste as a `[paste #1 +123 lines]` marker that expands on submit. Default: true. */
+	collapsePastes?: boolean;
 }
 
 const SLASH_COMMAND_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
@@ -388,6 +390,7 @@ export class Editor implements Component, Focusable {
 	// Paste tracking for large pastes
 	private pastes: Map<number, string> = new Map();
 	private pasteCounter: number = 0;
+	private readonly collapsePastes: boolean;
 
 	// Bracketed paste mode buffering
 	private pasteBuffer: string = "";
@@ -426,6 +429,7 @@ export class Editor implements Component, Focusable {
 		this.tui = tui;
 		this.theme = theme;
 		this.borderColor = theme.borderColor;
+		this.collapsePastes = options.collapsePastes ?? true;
 		const paddingX = options.paddingX ?? 0;
 		this.paddingX = Number.isFinite(paddingX) ? Math.max(0, Math.floor(paddingX)) : 0;
 		const maxVisible = options.autocompleteMaxVisible ?? 5;
@@ -1065,7 +1069,8 @@ export class Editor implements Component, Focusable {
 		return { line: this.state.cursorLine, col: this.state.cursorCol };
 	}
 
-	setText(text: string): void {
+	/** Replace the text. The cursor goes to its end, or to its start for a text that is to be read first. */
+	setText(text: string, cursorPlacement: "start" | "end" = "end"): void {
 		this.cancelAutocomplete();
 		this.lastAction = null;
 		this.exitHistoryBrowsing();
@@ -1076,7 +1081,7 @@ export class Editor implements Component, Focusable {
 		}
 		this.pastes.clear();
 		this.pasteCounter = 0;
-		this.setTextInternal(normalized);
+		this.setTextInternal(normalized, cursorPlacement);
 	}
 
 	/**
@@ -1251,7 +1256,7 @@ export class Editor implements Component, Focusable {
 
 		// Check if this is a large paste (> 10 lines or > 1000 characters)
 		const totalChars = filteredText.length;
-		if (pastedLines.length > 10 || totalChars > 1000) {
+		if (this.collapsePastes && (pastedLines.length > 10 || totalChars > 1000)) {
 			// Store the paste and insert a marker
 			this.pasteCounter++;
 			const pasteId = this.pasteCounter;

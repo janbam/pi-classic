@@ -5,6 +5,8 @@
 ### Added
 
 - Added `ctrl+escape` key matching via Kitty CSI-u and xterm modifyOtherKeys sequences. Ctrl+Escape has no legacy byte encoding, so it is only reported by terminals with those protocols enabled.
+- Added an optional cursor placement to `Editor.setText(text, "start" | "end")`, for a text that is to be read from its start.
+- Added the `collapsePastes` editor option. With `false`, a large paste shows in full instead of as a `[paste #1 +123 lines]` marker.
 
 ### Fixed
 

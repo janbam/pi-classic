@@ -79,6 +79,10 @@ Review exported or shared sessions first. They can contain prompts, model respon
 
 ## Report a bug
 
-Run `/bug [description]` to prepare a private report for the Pi developers. You can include the session transcript, omit it, or ask the current model to summarize the problem. Review any transcript or generated summary because it can contain sensitive conversation data.
+Run `/bug [description]` to report a bug as an issue in [`janbam/pi-classic`](https://github.com/janbam/pi-classic/issues), or to export a full report as a zip.
 
-The report includes environment and provider configuration without credential values, plus recorded error diagnostics. Upload it through `radius.pi.dev` or export the same report as a zip to inspect and share yourself. Uploads do not require a login; Radius authentication attributes the report to your account so the developers can follow up. If an upload fails, Pi offers to export the zip.
+Issues are public. By itself, Pi fills in only your description, the Pi version, the operating system, and the names of the model, its provider and the loaded extensions. The transcript, tool output, settings and provider errors stay out. If Pi crashed, it offers to add the message and stack of the last crash, with your home folder shortened to `~`. You can also ask the current model for a summary, which sends the transcript to its provider. Both can contain private text, so read them with care. Pi opens the exact title and text in an editor, where you can read and change both, and sends nothing to GitHub until you then choose **Create public issue**.
+
+Creating an issue needs the [GitHub CLI](https://cli.github.com/) `gh`, logged in with `gh auth login`. If `gh` is missing, logged out or offline, Pi says so and offers the zip. A failed attempt keeps your text, and the zip includes it.
+
+The zip is written to the current directory and is not sent anywhere. It holds your description, environment, settings and provider configuration without credential values, extension paths, recorded error diagnostics and all recorded crashes, plus the transcript or a generated summary if you want. Review it before you share it, because it can contain sensitive conversation data.
