@@ -1417,7 +1417,7 @@ export class InteractiveMode {
 			this.showWarning(
 				crash.kind === "terminal_lost"
 					? `${APP_NAME} exited on ${when} because its terminal went away (${crash.message}). Use /resume to continue that session.`
-					: `${APP_NAME} crashed on ${when} (${crash.message}). Run /bug to report it; the crash message and stack are filled in for you to review.`,
+					: `${APP_NAME} crashed on ${when} (${crash.message}). Run /bug to report it; you can add the crash message and stack there.`,
 			);
 		}
 
@@ -2448,7 +2448,7 @@ export class InteractiveMode {
 
 	private crashReportInstructions(): string {
 		const resume = this.session.sessionFile ? `run \`${APP_NAME} -r\` to resume the session, then` : "start pi and";
-		return `To report this crash: ${resume} run /bug. The crash message and stack are filled in for you to review.`;
+		return `To report this crash: ${resume} run /bug. You can add the crash message and stack there.`;
 	}
 
 	private suggestBugReport(): void {

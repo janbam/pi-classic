@@ -1,5 +1,5 @@
 import { homedir, release } from "node:os";
-import { basename, dirname, isAbsolute } from "node:path";
+import { basename, dirname, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { VERSION } from "../config.ts";
@@ -29,7 +29,8 @@ interface BugReportIssueOptions {
 	summary?: string;
 	model?: Pick<Model<Api>, "provider" | "id">;
 	extensions: ReadonlyArray<Pick<Extension, "path" | "sourceInfo">>;
-	crashes: readonly CrashRecord[];
+	/** Chosen by the user; its message and stack can quote anything. */
+	crash?: CrashRecord;
 }
 
 /** Replace the home folder with `~` anywhere in a text, also in `file:` URLs. */
@@ -54,17 +55,27 @@ function extensionName({ path, sourceInfo }: Pick<Extension, "path" | "sourceInf
 	return /^index\.[cm]?[jt]s$/.test(basename(path)) ? basename(dirname(path)) : basename(path);
 }
 
+/** A crash as a section of the issue, with the home folder shortened. */
+function formatCrash({ timestamp, version, message, stack }: CrashRecord): string {
+	const details = stack?.includes(message) ? stack : [message, stack].filter(Boolean).join("\n");
+	return `## Crash on ${timestamp} (Pi ${version})\n\n\`\`\`\`text\n${shortenHomeInText(details)}\n\`\`\`\``;
+}
+
+/** Name a model without its folder: local models can have their file path as id. */
+function modelName(id: string): string {
+	// The win32 rules know both separators and drive letters. An id like `org/model` is a name, not a path.
+	return win32.isAbsolute(id) || /^(?:~|\.{1,2})[\\/]/.test(id) ? win32.basename(id) : id;
+}
+
 /**
  * Draft the public issue. This is the allowlist of what may enter it by itself: everything else about
  * the session (transcript, tool output, settings, paths, provider errors) belongs only in the zip.
+ * `summary` and `crash` can quote such things, so pass them only when the user asked for them.
  */
 export function draftBugReportIssue(options: BugReportIssueOptions): BugReportIssue {
-	const { hint, model } = options;
-	// A lost terminal is recorded as a crash, but it is not a Pi bug.
-	const crashes = options.crashes.filter((crash) => crash.kind !== "terminal_lost");
-	const newestCrash = crashes.at(-1);
+	const { hint, model, crash } = options;
 
-	const headline = (hint ?? (newestCrash ? `Crash: ${shortenHomeInText(newestCrash.message)}` : "Bug report"))
+	const headline = (hint ?? (crash ? `Crash: ${shortenHomeInText(crash.message)}` : "Bug report"))
 		.trim()
 		.split("\n", 1)[0];
 	const title =
@@ -76,8 +87,7 @@ export function draftBugReportIssue(options: BugReportIssueOptions): BugReportIs
 	const environment = [
 		`- Pi: ${VERSION}`,
 		`- OS: ${process.platform} ${release()} (${process.arch})`,
-		// Local models can have their file path as id.
-		`- Model: ${model ? `${model.provider}/${isAbsolute(model.id) ? basename(model.id) : model.id}` : "none"}`,
+		`- Model: ${model ? `${model.provider}/${modelName(model.id)}` : "none"}`,
 		// Code spans keep npm scopes from mentioning GitHub users.
 		`- Extensions: ${[...extensions].map((name) => `\`${name}\``).join(", ") || "none"}`,
 	];
@@ -86,10 +96,7 @@ export function draftBugReportIssue(options: BugReportIssueOptions): BugReportIs
 		hint,
 		options.summary && shortenHomeInText(options.summary),
 		`## Environment\n\n${environment.join("\n")}`,
-		...crashes.map(({ timestamp, version, message, stack }) => {
-			const details = stack?.includes(message) ? stack : [message, stack].filter(Boolean).join("\n");
-			return `## Crash on ${timestamp} (Pi ${version})\n\n\`\`\`\`text\n${shortenHomeInText(details)}\n\`\`\`\``;
-		}),
+		crash && formatCrash(crash),
 	];
 	return { title, body: sections.filter(Boolean).join("\n\n") };
 }

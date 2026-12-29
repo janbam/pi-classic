@@ -126,10 +126,11 @@ describe("bug report flow", () => {
 			press("\r");
 		};
 		/** Get to the review of an issue. */
-		const review = async () => {
+		const review = async (crashChoice?: string) => {
 			await screen("What went wrong?");
 			press("\r");
 			await pick("Draft a public GitHub issue");
+			if (crashChoice) await pick(crashChoice);
 			return screen("Review the issue");
 		};
 		return { done, screen, press, pick, review, showStatus, showError, summarizeForBugReport, appendCustomEntry };
@@ -137,7 +138,6 @@ describe("bug report flow", () => {
 
 	it("sends exactly the reviewed text, only after confirmation, and nothing private by itself", async () => {
 		fakeGh();
-		recordCrash({ kind: "fatal_error", error: new Error("boom"), cwd: `/srv/${SECRET}` });
 		const flow = start("It broke; $(touch pwned)\nsecond line");
 
 		const shown = await flow.review();
@@ -145,7 +145,6 @@ describe("bug report flow", () => {
 		expect(shown).toContain("second line");
 		expect(shown).toContain("acme/m1");
 		expect(shown).toContain("my-ext.ts");
-		expect(shown).toContain("Error: boom");
 		expect(shown).toContain("PUBLIC");
 		expect(shown).not.toContain(SECRET);
 		expect(shown).not.toContain(HOME);
@@ -169,7 +168,73 @@ describe("bug report flow", () => {
 			"pi.bug-report",
 			expect.objectContaining({ delivery: "issue", url: ISSUE_URL }),
 		);
-		expect(readCrashLog()).toEqual([]);
+	});
+
+	it("leaves a crash out unless the user adds it, and offers only the newest", async () => {
+		fakeGh();
+		recordCrash({ kind: "fatal_error", error: new Error("old crash"), cwd: dir });
+		recordCrash({ kind: "fatal_error", error: new Error(SECRET), cwd: dir });
+		recordCrash({ kind: "terminal_lost", error: new Error("write EPIPE"), cwd: dir });
+
+		// Enter alone takes the preselected choice.
+		const without = start();
+		await without.screen("What went wrong?");
+		without.press("\r");
+		await without.pick("Draft a public GitHub issue");
+		expect(await without.screen("Add the last crash")).toContain(SECRET);
+		without.press("\r");
+		const shown = await without.screen("Review the issue");
+		expect(shown).toContain("Bug report");
+		expect(shown).not.toContain(SECRET);
+		without.press("\r");
+		await without.pick("Create public issue");
+		await without.done;
+		expect(ghCalls()).toContain("--title=Bug report");
+		expect(ghCalls()).not.toContain(SECRET);
+		expect(readCrashLog()).toHaveLength(3);
+
+		const added = start();
+		const withCrash = await added.review("Add its message and stack");
+		expect(withCrash).toContain(`Crash: ${SECRET}`);
+		expect(withCrash).toContain(`Error: ${SECRET}`);
+		expect(withCrash).not.toMatch(/old crash|EPIPE/);
+		added.press("\x1b");
+		await added.done;
+	});
+
+	it("shows a long paste in the review as it is sent", async () => {
+		fakeGh();
+		const lines = Array.from({ length: 30 }, (_, i) => `pasted line ${i}`);
+		const flow = start("It broke");
+		await flow.review();
+		flow.press(`\x1b[200~${lines.join("\n")}\n\x1b[201~`);
+		const shown = await flow.screen("Review the issue");
+		for (const line of lines) expect(shown).toContain(line);
+		expect(shown).not.toContain("[paste #");
+		flow.press("\r");
+		await flow.pick("Create public issue");
+		await flow.done;
+		expect(ghCalls()).toContain(lines.slice(1).join("\n"));
+	});
+
+	it("keeps the description when the zip can't be written after gh was not available", async () => {
+		const flow = start("It broke");
+		await flow.screen("What went wrong?");
+		flow.press("\r");
+		await flow.pick("Draft a public GitHub issue");
+		await flow.pick("Export full report as Zip");
+		vi.mocked(process.cwd).mockReturnValue(join(dir, "gone"));
+		await flow.pick("Yes, include the transcript");
+		await flow.screen("Can't create a GitHub issue");
+		expect(flow.showError).toHaveBeenCalledOnce();
+
+		vi.mocked(process.cwd).mockReturnValue(dir);
+		await flow.pick("Export full report as Zip");
+		await flow.pick("No");
+		await flow.pick("No");
+		await flow.done;
+		const files = readZip(join(dir, readdirSync(dir).find((name) => name.endsWith(".zip"))!));
+		expect(JSON.parse(files["report.json"]).hint).toBe("It broke");
 	});
 
 	it.each([
@@ -191,14 +256,12 @@ describe("bug report flow", () => {
 		],
 	])("creates nothing after %s", async (_name, leave) => {
 		fakeGh();
-		recordCrash({ kind: "fatal_error", error: new Error("boom"), cwd: dir });
 		const flow = start("It broke");
 		await flow.review();
 		await leave(flow);
 		await flow.done;
 		expect(ghCalls()).not.toContain("issue");
 		expect(flow.showStatus).toHaveBeenLastCalledWith("Bug report cancelled");
-		expect(readCrashLog()).toHaveLength(1);
 	});
 
 	it("sends an edited text, and lets the user go back to it first", async () => {
@@ -220,7 +283,7 @@ describe("bug report flow", () => {
 		fakeGh("echo 'error connecting to api.github.com' >&2; exit 1");
 		recordCrash({ kind: "fatal_error", error: new Error("boom"), cwd: dir });
 		const flow = start("It broke");
-		await flow.review();
+		await flow.review("Leave it out");
 		flow.press("\x1b[200~My title\n\x1b[201~");
 		flow.press("\r");
 		await flow.pick("Create public issue");
@@ -314,33 +377,42 @@ describe("default issue text", () => {
 				localExtension("/srv/hidden/dir-ext/index.ts"),
 				localExtension("builtin:mcp"),
 			],
-			crashes: [],
 		});
 		expect(body).toContain("- Extensions: `@scope/tool`, `repo`, `local-pkg`, `dir-ext`");
-		expect(body).toContain("- Model: llama/model.gguf");
 		expect(body).not.toMatch(/hidden|token|builtin/);
 	});
 
-	it("shortens the home folder in crashes and summaries, and leaves lost terminals out", () => {
-		const crash = { timestamp: "t", version: "1", sessionFile: null, cwd: "/srv/hidden" };
+	it.each([
+		["/srv/hidden/m.gguf", "m.gguf"],
+		["./hidden/m.gguf", "m.gguf"],
+		["../../hidden/m.gguf", "m.gguf"],
+		["~/hidden/m.gguf", "m.gguf"],
+		["C:\\hidden\\m.gguf", "m.gguf"],
+		["org/model:free", "org/model:free"],
+	])("names the model %s as %s", (id, name) => {
+		const { body } = draftBugReportIssue({ model: { provider: "llama", id }, extensions: [] });
+		expect(body).toContain(`- Model: llama/${name}\n`);
+	});
+
+	it("shortens the home folder in a crash and a summary", () => {
 		const issue = draftBugReportIssue({
 			summary: `See ${HOME}/a.ts`,
 			extensions: [],
-			crashes: [
-				{
-					...crash,
-					kind: "fatal_error",
-					message: `No ${HOME}/b.ts`,
-					stack: `Error: No ${HOME}/b.ts\n    at file://${HOME}/c.ts:1:1`,
-				},
-				{ ...crash, kind: "terminal_lost", message: "EIO", stack: null },
-			],
+			crash: {
+				timestamp: "t",
+				version: "1",
+				sessionFile: null,
+				cwd: "/srv/hidden",
+				kind: "fatal_error",
+				message: `No ${HOME}/b.ts`,
+				stack: `Error: No ${HOME}/b.ts\n    at file://${HOME}/c.ts:1:1`,
+			},
 		});
 		expect(issue.title).toBe("Crash: No ~/b.ts");
 		expect(issue.body).toContain("See ~/a.ts");
 		expect(issue.body).toContain("at file://~/c.ts:1:1");
 		expect(issue.body).not.toContain(HOME);
-		expect(issue.body).not.toMatch(/EIO|hidden/);
+		expect(issue.body).not.toContain("hidden");
 	});
 
 	it("shortens encoded and Windows home folders, but not longer names", () => {

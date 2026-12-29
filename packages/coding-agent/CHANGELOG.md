@@ -24,7 +24,7 @@
 ### Changed
 
 - `pi update` no longer looks for or installs a Pi: this fork has no releases, and upstream's would replace the build. It prints how to update the checkout. Updating extensions (`--extensions`, `--all`, `<source>`) and model catalogs (`--models`) works as before.
-- `/bug` now creates a public issue in `janbam/pi-classic` through the GitHub CLI, after you have reviewed, optionally edited, and confirmed the exact title and text. By itself it fills in only your description, versions, model and extension names, and recorded crashes. The full report with the transcript stays available as a zip on your disk.
+- `/bug` now creates a public issue in `janbam/pi-classic` through the GitHub CLI, after you have reviewed, optionally edited, and confirmed the exact title and text. By itself it fills in only your description, versions, and model and extension names. The last crash and a summary by the model are added only if you choose them. The full report with the transcript stays available as a zip on your disk.
 - Changed `/tree` navigation: `enter` now navigates to the selected entry directly without a summary prompt; `tab` navigates and opens the branch summary menu. The `branchSummary.skipPrompt` setting no longer has an effect.
 - Changed default thinking keybindings: `Ctrl+H` toggles thinking block visibility (was `Ctrl+T`), and `Ctrl+T` cycles the thinking level (was `Shift+Tab`). The raw `0x08` backspace byte is never claimed by app actions, so Backspace keeps working in terminals that send BS; `Ctrl+H` fires via enhanced encodings (Kitty/CSI u).
 
