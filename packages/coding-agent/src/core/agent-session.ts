@@ -5030,7 +5030,7 @@ export class AgentSession {
 
 	/**
 	 * Ask the current model to describe what went wrong in this session for a bug report.
-	 * Used when the user declines to share the transcript itself.
+	 * Runs only when the user asks for it, because the text can quote the session.
 	 */
 	async summarizeForBugReport(options: { hint?: string; signal: AbortSignal }): Promise<string> {
 		const model = this.model;

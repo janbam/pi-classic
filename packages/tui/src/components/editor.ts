@@ -1065,7 +1065,8 @@ export class Editor implements Component, Focusable {
 		return { line: this.state.cursorLine, col: this.state.cursorCol };
 	}
 
-	setText(text: string): void {
+	/** Replace the text. The cursor goes to its end, or to its start for a text that is to be read first. */
+	setText(text: string, cursorPlacement: "start" | "end" = "end"): void {
 		this.cancelAutocomplete();
 		this.lastAction = null;
 		this.exitHistoryBrowsing();
@@ -1076,7 +1077,7 @@ export class Editor implements Component, Focusable {
 		}
 		this.pastes.clear();
 		this.pasteCounter = 0;
-		this.setTextInternal(normalized);
+		this.setTextInternal(normalized, cursorPlacement);
 	}
 
 	/**
