@@ -1,5 +1,17 @@
 # Development Rules
 
+## This repository
+
+`janbam/pi-classic` is a hard fork of [`earendil-works/pi`](https://github.com/earendil-works/pi), taken at v1.12.0 on 28 December 2026. It holds Classic Pi, the terminal coding agent. Pi Roam is a different product in another repository.
+
+- There is no upstream remote and there are no merges from upstream. Don't add one.
+- Pick a single fix or feature by hand when it is worth having. Name its source, the upstream commit or PR, in the commit message.
+- Nothing goes back: never open an issue, PR or comment in `earendil-works/pi` from work here, and check the target repository of every `gh` command.
+- There are no releases and no npm publishing. The packages keep their `@earendil-works/*` names, because extensions import them.
+- `JANBAM_DOCS/FORK_MODS.md` records how this fork differed from upstream up to the split, and why. Read it before you change a behaviour it describes, and keep that behaviour unless asked.
+- Jan's `pi` command runs `~/src/pi-classic/packages/coding-agent/dist`. Leave that checkout on `main` with a working build, and do larger work in a worktree without a colon in its path.
+- The bundled model list is generated at build time. At run time Pi also takes newer lists from pi.dev. pi.dev picks them by the version Pi reports: once upstream's lists need a newer client than 1.12.0, this one keeps getting the last list that still fits, and new models then come only from a build.
+
 ## Conversational Style
 
 - Keep answers short and concise
@@ -31,31 +43,16 @@
 - Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
 - Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is gitignored: never stage it, and don't look for it in git history.
 
-## Chord v2 Code Style
-
-Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and when reviewing. The model is pi-durable's source.
-
-- Files: one concept per file, named after it; no one-helper files, no grab-bag files. First line: a comment saying what the file is for. Order: imports, exported types, then the public entry point first and its helpers below it in the order they are used; constants right above their first user. A blank line between top-level declarations. Split files by concept, never by size: one concept may take a long file (up to about 1,000 lines is fine); a second concept in a file is the reason to split.
-- Functions: every export has a one-line doc comment saying what it does or guarantees. Inline comments explain a non-obvious why (cost, race, decided rule), never what the next line does. Short functions with one job (about 40 lines needs a reason; one `switch` over a tagged union is fine). No boolean flag parameters that switch behaviour: two functions or a tagged value. Never write the same lines twice. Context last: required args, then `context`/`ctx` (always required, as in Durable; optional only on error-reporting paths), then optional args.
-- Types and checks: tagged unions for every state and result. Casts only where TypeScript cannot express a decided invariant, each with a short why. Every remaining runtime check names the trust boundary it serves (wire input, schema-checked params and arguments, declaration policy the types cannot express). Same-host values are plain data, immutable by convention: never copied, frozen or walked to enforce it; freeze only Chord-owned metadata when a decision says so. No defensive code against broken adapters, callers or our own modules.
-- Cost and memory: no hot-path work a decision did not ask for (walks, copies, compilations, per-call allocations). The function doing counted work counts it through its context; call sites never count for others. Caches are `WeakMap`s keyed by their owner, each with a GC test; no module-level strong caches.
-- Names and API: the design's vocabulary (`params`, `binding`, `principal key`), no invented synonyms; decided `ChordError` codes and reasons. Export only what a later layer or app needs. No dev or test modes, no unrequested options.
-- Tests: one test file per source file, one `describe` per mechanism, the layer spec's test list case by case (except when one file would be its suite's slowest, holding up the whole run: then its `describe` blocks, or the slow cases of one under the same describe title, may be split into sibling `<source>-<topic>.test.ts` files, the same cases and names, shared helpers in the existing support files); cost guards through the in-memory telemetry adapter; GC tests for every cache and binding. Every slice also adds one or more runnable examples in `packages/chord/test/examples/NN-topic.ts`, one topic each, numbered across slices, written as references for Chord's users (Durable's `test/examples/` format: header with what it shows and how to run it, commented steps, printed results).
-- Slices: Chord v2 is built in vertical slices (`packages/chord/docs/slices.md`). Implementers and reviewers read the slice spec, the feature map in `slices.md` and the whole of `packages/chord/docs/design.md` in full, and check the work against all three; slice specs cite design sections for orientation, not as a reading limit.
-- Deferred work: anything left to a later slice goes into the section "Carry-over" of `packages/chord/docs/slices.md` under that slice, in the same change; a slice's spec and build include every entry of its section.
-- Before reporting: re-read every changed file top to bottom as a stranger would; each file must be understandable without jumping around. Then `npm run check` and the layer's tests.
-
 ## Reviews
 
 - When reviewers (subagents or other sessions) report while others are still reviewing, do not summarize or relay their findings piecemeal. Wait until every report is in, then give one report that covers all of them.
 
 ## Commands
 
-- After code changes (not docs), and before every commit: `npm run check` at the repository root (full output, no tail). It covers `packages/*` and `apps/roam`, its checks side by side: Biome over the files changed against `origin/main` (`npm run check:all` lints every file, as CI does), TypeScript incremental (its build info in `node_modules/.cache/check`), the repository's own checks. Warm it takes a few seconds; the first run in a fresh worktree about 6 s. The pre-commit hook runs it too. Fix all errors, warnings, and infos before committing. Does not run tests.
-- Shared test workers (coding-agent, Chord, Durable): their test files share worker processes (`isolate: false`), so a module is loaded once per worker, not once per file. A test file leaves nothing behind for the files after it: use `vi.stubEnv`, `vi.stubGlobal` and `vi.spyOn` (undone after each test), never assign `process.env` directly; don't count calls on a module object other files also use (`vi.spyOn(lockfile, "lock")` then `toHaveBeenCalledTimes`): filter the calls by your own arguments. `vitest.shared-setup.ts` puts back the environment, working directory and real timers after each file. A support module (a module test files import) is evaluated once per worker, so a top-level `afterEach`/`afterAll` in it attaches to the first file that imports it only: register its hooks with `vitest.support-hooks.ts` (`afterEachTest`, `afterEachFile`, `beforeEachFile`) instead. A patch of a shared class's method must end with its test or suite (Chord: `patchMethod` and `instancesOf` in `test/support.ts`). Chord closes the hosts a file left open after it (`test/file-hosts-setup.ts`); a call a test leaves pending gets a handler (`.catch(() => {})`), else its rejection at that close fails the run.
+- After code changes (not docs), and before every commit: `npm run check` at the repository root (full output, no tail). Its checks run side by side: Biome over the files changed against `origin/main` (`npm run check:all` lints every file, as CI does), TypeScript incremental (its build info in `node_modules/.cache/check`), the repository's own checks. Warm it takes a few seconds; the first run in a fresh worktree about 6 s. The pre-commit hook runs it too. Fix all errors, warnings, and infos before committing. Does not run tests.
+- Shared test workers (coding-agent): its test files share worker processes (`isolate: false`), so a module is loaded once per worker, not once per file. A test file leaves nothing behind for the files after it: use `vi.stubEnv`, `vi.stubGlobal` and `vi.spyOn` (undone after each test), never assign `process.env` directly; don't count calls on a module object other files also use (`vi.spyOn(lockfile, "lock")` then `toHaveBeenCalledTimes`): filter the calls by your own arguments. `vitest.shared-setup.ts` puts back the environment, working directory and real timers after each file.
 - Isolated test files: a file runs in a fresh module graph (the package's `*-isolated` project) when it calls `vi.mock`/`vi.doMock` (found automatically, `vitest.base.ts` `isolatedTestFiles`) or needs module state no other file touched (a module-level cache, counter or registry seeded on first use): mark it with a line `// vitest: isolated (<why>)` after its head comment. Prefer making the test independent of module state; mark it only when that isn't possible. A test that passes alone but fails in the full run is almost always a leak from an earlier file in the same worker, or a dependency on fresh module state.
-- A source checkout has no pi-env daemon binary: build it with `npm --prefix packages/env run build:daemon` (Cargo) before running Pi Roam from the checkout, and again after changes to `packages/env/daemon`. Without it local sessions have no `@` file completion.
-- Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages, Durable's workerd suite. The full suites of Chord and Durable need it: Chord's tests that start Node processes or bundle with esbuild load workspace packages from `dist/` (the rest run from source by its vitest config), and Durable imports pi-ai's `utils/*`, which have no source export. Never use it to type check or lint: that is `npm run check`, the preferred check.
+- Run `npm run build` after finishing a code change, before the final `npm run check`: a stale `dist/` makes the runnable `pi` disagree with the source, and tests that import built packages need it. Never use it to type check or lint: that is `npm run check`.
 - Never run `npm test` unless requested by the user.
 - Never wait with `sleep N` (`Start-Sleep`) for a command to finish: start it in the background, keep its pid and a log, and wait on the effect, always under a timeout, then read the log. A fixed sleep either wastes the time or wakes too early.
   - POSIX shells: `nohup … > log 2>&1 & pid=$!`; its end `timeout 900 tail --pid=$pid -f /dev/null`; a line in its log `timeout 900 grep -q -m1 '<pattern>' <(tail -F log)`.
@@ -66,9 +63,8 @@ Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and whe
   - `packages/tui` (`node:test`): `node --test test/specific.test.ts`
 - Never stream the full `./test.sh` output into the conversation. Capture it in a unique `/tmp` log, preserve the suite's exit status, and print only compact failure and summary lines: `test_log=$(mktemp /tmp/pi-test.XXXXXX.log); ./test.sh >"$test_log" 2>&1; test_status=$?; rg -n 'FAIL|Failed Tests|Test Files|Tests|npm error' "$test_log"; printf 'Full log: %s\n' "$test_log"; exit "$test_status"`. Do not add context lines to this initial filter because dot-reporter lines can be enormous. Inspect only the relevant failure ranges in the retained log when more detail is needed instead of rerunning the suite.
 - If you create or modify a test file, run it and iterate on test or implementation until it passes.
-- Pi Roam's test files (`apps/roam`) run only through its runner: `cd apps/roam && npm test -- <files>` (`--name <pattern>` for some cases, `--slow-pages 6` to find a page test that holds only on a fast machine), never `node --test <file>` and never with your own `TMPDIR`: the runner's own temporary folder keeps every plugin build fast. Component tests (`*.test.tsx`) run in a real Chromium, found on the machine or named by `CHROMIUM_BIN`; full-page tests also need `PI_ROAM_BROWSER_TESTS=1`. Before writing a test read the first page of `apps/roam/docs/testing.md`: which kind, and what makes it good and fast. Run only the tests of what you change; the whole suite runs on GitHub after a push to main: wait for "CI" on your commit and fix or revert what is red (`apps/roam/docs/process.md`, "Check").
 - For `packages/coding-agent/test/suite/`, use `test/suite/harness.ts` + the faux provider. No real provider APIs, keys, or paid tokens.
-- When regressions tests for fixing a github issue, add a comment with the github issue number next to the test.
+- For a regression test of a GitHub issue, add a comment with the issue number next to the test. Bare numbers in older tests are upstream's; write ours as `janbam/pi-classic#15`.
 - For ad-hoc scripts, `write` them to a temp file (e.g. `/tmp`), run, edit if needed, remove when done. Don't embed multi-line scripts in `bash` commands.
 - Never commit unless the user asks.
 
@@ -91,12 +87,18 @@ Committing:
 - Only commit files YOU changed in THIS session.
 - Stage explicit paths (`git add <path1> <path2>`); never `git add -A` / `git add .`.
 - Before committing, run `git status` and verify you are only staging your files.
-- `packages/ai/src/models.generated.ts` may always be included alongside your files.
-- Message format: `{feat,fix,docs}[(ai,tui,agent,coding-agent)]: <commit message> (optionally multiple lines)`. Message is informative and concise.
+- `packages/ai/src/models.generated.ts` and `image-models.generated.ts` may always be included alongside your files.
+- Message format: `{feat,fix,docs,test,chore}[(ai,tui,agent,coding-agent)]: <commit message> (optionally multiple lines)`. Message is informative and concise.
 
 Never run (destroys other agents' work or bypasses checks):
 
 - `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, `git commit --no-verify`.
+
+Branches and merging:
+
+- `main` is the default branch and all work targets it. Create a short-lived branch, push it, and open a PR with `gh pr create -R janbam/pi-classic --base main`.
+- Merge with `gh pr merge --merge`, then `git checkout main && git pull --ff-only origin main` and delete the branch.
+- The pre-commit hook runs `npm run check`, whose Biome step formats changed files in place, also unstaged ones. A "Fixed N file(s)" line or a vanished unstaged diff after a commit is this, not lost work.
 
 If rebase conflicts occur:
 
@@ -105,8 +107,6 @@ If rebase conflicts occur:
 - Never force push.
 
 ## Issues and PRs
-
-See `CONTRIBUTING.md` for the contributor gate (auto-close workflows, `lgtm`/`lgtmi`, quality bar).
 
 When reviewing PRs:
 
@@ -128,10 +128,6 @@ When closing issues via commit:
 
 - Include `fixes #<number>` or `closes #<number>` in the message so merging auto-closes the issue. For multiple issues, repeat the keyword per issue (`closes #1, closes #2`); a shared keyword (`closes #1, #2`) only closes the first.
 
-## Working on Pi Roam
-
-Work on Pi Roam (`apps/roam`: its base, its plugins, its docs) starts by reading [apps/roam/docs/README.md](apps/roam/docs/README.md), then the reading path it gives for your role, in order, in full. Follow them.
-
 ## Testing pi Interactive Mode with tmux
 
 For testing pi's interactive mode, load and follow [.pi/skills/interactive-testing.md](.pi/skills/interactive-testing.md).
@@ -150,164 +146,9 @@ Rules:
 
 Attribution:
 
-- Internal (from issues): `Fixed foo bar ([#123](https://github.com/earendil-works/pi/issues/123))`
-- External contributions: `Added feature X ([#456](https://github.com/earendil-works/pi/pull/456) by [@username](https://github.com/username))`
-
-## Releasing
-
-For release preparation, publishing, verification, or recovery, load and follow [.pi/skills/release.md](.pi/skills/release.md).
+- From our issues: `Fixed foo bar ([#123](https://github.com/janbam/pi-classic/issues/123))`
+- Picked from upstream: `Fixed foo bar (from [earendil-works/pi#456](https://github.com/earendil-works/pi/pull/456))`
 
 ## User Override
 
-Multiple agents may work on different files in the same worktree simultaneously. You MUST follow these rules:
-
-### Committing
-
-- **ONLY commit files YOU changed in THIS session**
-- ALWAYS include `fixes #<number>` or `closes #<number>` in the commit message when there is a related issue or PR
-- NEVER use `git add -A` or `git add .` - these sweep up changes from other agents
-- ALWAYS use `git add <specific-file-paths>` listing only files you modified
-- Before committing, run `git status` and verify you are only staging YOUR files
-- Track which files you created/modified/deleted during the session
-- It is always fine to include `packages/ai/src/models.generated.ts` or `packages/ai/src/image-models.generated.ts` in a commit alongside the actual files you want to commit
-
-### Forbidden Git Operations
-
-These commands can destroy other agents' work:
-
-- `git reset --hard` - destroys uncommitted changes
-- `git checkout .` - destroys uncommitted changes
-- `git clean -fd` - deletes untracked files
-- `git stash` - stashes ALL changes including other agents' work
-- `git add -A` / `git add .` - stages other agents' uncommitted work
-- `git commit --no-verify` - bypasses required checks and is never allowed
-
-### Safe Workflow
-
-```bash
-# 1. Check status first
-git status
-
-# 2. Add ONLY your specific files
-git add packages/ai/src/providers/transform-messages.ts
-git add packages/ai/CHANGELOG.md
-
-# 3. Commit
-git commit -m "fix(ai): description"
-
-# 4. Push (pull --rebase if needed, but NEVER reset/checkout)
-git pull --rebase && git push
-```
-
-### If Rebase Conflicts Occur
-
-- Resolve conflicts in YOUR files only
-- If conflict is in a file you didn't modify, abort and ask the user
-- NEVER force push
-
-### User override
-
-If the user instructions conflict with rules set out here, ask for confirmation that they want to override the rules. Only then execute their instructions.
-
-# Additional Instructions for this Fork
-
-## pi-mono (fork)
-
-This is a fork of `badlogic/pi-mono`.
-
-**NEVER PR to upstream (`badlogic/pi-mono`)!**
-
-## Branch Layout
-
-| Branch | Purpose |
-|--------|---------|
-| `main` | Our fork's working branch (default) — all work targets here |
-| `upstream-release` | Tracks upstream's latest release-tagged commit (read-only mirror) |
-
-## Workflow
-
-1. Create short-lived feature/fix branches from `main`
-2. Do work on the branch, commit, push to origin
-3. `gh pr create --base main` (targets `janbam/pi-mono`)
-4. `gh pr merge --merge` (merge on GitHub)
-5. `git checkout main && git pull origin main` (pull merge commit locally)
-6. Delete the feature branch (`git branch -d <branch>`)
-
-## Build After Code Changes
-
-This fork overrides the general command rule that forbids `npm run build` unless explicitly requested.
-
-After finishing any code change in this fork, run `npm run build` before the required `npm run check`. The build is part of the normal verification loop here because stale compiled artifacts can make the runnable `pi` disagree with the updated source.
-
-## Pre-commit Hook Rewrites Unstaged Files
-
-`.husky/pre-commit` runs `npm run check`, whose `biome check --write` formats the whole repo, not just staged files. A commit can therefore silently reformat unstaged worktree files (e.g. a freshly regenerated `*.generated.ts` snapping back to its committed form). A "Fixed N file(s)" line or a vanished unstaged diff after committing is this, not lost work; review `git status` after committing.
-
-## Maintaining the `upstream-release` branch
-
-The `upstream-release` branch is a read-only mirror of upstream's latest release tag. Recreate it when a new version is tagged:
-
-```bash
-git fetch upstream --tags
-LATEST=$(git tag --sort=-v:refname | head -1)
-git branch -f upstream-release "$LATEST"
-git push origin upstream-release --force-with-lease
-git checkout main
-```
-
-To find the latest release tag: `git tag --sort=-v:refname | head -5`
-
-## Updating this fork from `upstream-release`
-
-Only update when instructed to do so.
-
-> **Always refresh `upstream-release` first** (see previous section) before running the merge. The early-exit check below is only meaningful if `upstream-release` already points at the latest upstream tag. Check current upstream releases at <https://github.com/earendil-works/pi/releases> and compare against the tag on `upstream-release`.
-
-Integrate upstream on a dedicated branch created from synchronized `main`; never create the upstream merge commit directly on `main`. The integration commit must retain the previous fork `main` as its first parent and the exact `upstream-release` tag as its second parent. Merge its PR with a merge commit—never squash or rebase it—so both histories remain explicit and reachable.
-
-**Abort and ask for clarification if the worktree has uncommitted changes.**
-
-```bash
-git checkout main
-git pull --ff-only origin main
-
-# If the worktree is dirty, STOP and ask janbam before proceeding.
-
-# Stop immediately when main already contains the refreshed upstream-release.
-git merge-base --is-ancestor upstream-release main && echo "Already up to date — nothing to merge." && exit 0
-
-# Replace vX.Y.Z with the tag mirrored by upstream-release.
-git checkout -b chore/merge-upstream-vX.Y.Z
-
-git merge --no-ff --no-commit upstream-release
-# resolve any conflicts
-
-# Keep the merged generated catalogs: the build regenerates them in place, and the
-# generator reads the existing models.generated.ts as its rollback snapshot (deleting it breaks the build).
-
-# Bump packages/pless to the merged lockstep version first: its version and both
-# @earendil-works/* ranges must match the new workspace version, or npm installs a
-# nested published pi-coding-agent copy and the pless tests fail on a missing subpath export.
-
-# Update dependencies and rebuild
-npm install
-npm run build
-npm run check
-
-# Address any build errors
-# Ask the user to smoke test the new build
-
-# Preserve the upstream tag as the merge commit's second parent.
-git commit -m "Merge upstream-release (vX.Y.Z) into main"
-git push -u origin chore/merge-upstream-vX.Y.Z
-
-# Open the PR against janbam/pi-mono main using a body file, then merge—not squash or rebase.
-# Write the concise PR summary to /tmp/pi-upstream-pr-body.md first.
-gh pr create --base main --head chore/merge-upstream-vX.Y.Z --body-file /tmp/pi-upstream-pr-body.md
-gh pr merge --merge
-git checkout main
-git pull --ff-only origin main
-git branch -d chore/merge-upstream-vX.Y.Z
-```
-
-When landing a PR or integrating an upstream release, always read `JANBAM_DOCS/FORK_MODS.md` and keep every fork divergence documented there.
+If the user's instructions conflict with the rules here, ask for confirmation that they want to override them. Only then execute their instructions.

@@ -21,12 +21,12 @@ import {
 
 const neverAbortedSignal = new AbortController().signal;
 
-function model(id: string): Model<"openai-completions"> {
+function model(id: string, provider = "test-provider"): Model<"openai-completions"> {
 	return {
 		id,
 		name: id,
 		api: "openai-completions",
-		provider: "test-provider",
+		provider,
 		baseUrl: "https://example.test/v1",
 		reasoning: false,
 		input: ["text"],
@@ -36,11 +36,11 @@ function model(id: string): Model<"openai-completions"> {
 	};
 }
 
-function builtinProvider(): Provider {
+function builtinProvider(models = [model("static")]): Provider {
 	return createProvider({
-		id: "test-provider",
+		id: models[0].provider,
 		auth: { apiKey: { name: "Test", resolve: async () => ({ auth: {} }) } },
-		models: [model("static")],
+		models,
 		api: {
 			stream: () => {
 				throw new Error("not used");
@@ -356,6 +356,38 @@ describe("remote catalog provider", () => {
 		expect(fetchSpy).toHaveBeenCalledTimes(1);
 		expect(provider.getModels().map((entry) => entry.id)).toEqual(["static", "dynamic"]);
 	});
+
+	// janbam/pi-classic#15: pi.dev's list prices replaced the allowance-scaled costs, also from the cache.
+	it.each([
+		{ provider: "opencode-go", knownInput: 4 },
+		{ provider: "test-provider", knownInput: 1 },
+	])(
+		"gives a model pi.dev also lists an input cost of $knownInput for $provider",
+		async ({ provider: id, knownInput }) => {
+			const price = (input: number) => ({ input, output: 0, cacheRead: 0, cacheWrite: 0 });
+			const builtin = { ...model("known", id), cost: price(4) };
+			const listed = [
+				{ ...model("known", id), cost: price(1), contextWindow: 2000 },
+				{ ...model("new", id), cost: price(2) },
+			];
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(JSON.stringify(listed), { headers: { "last-modified": new Date(2000).toUTCString() } }),
+			);
+			const store = new InMemoryModelsStore();
+			const online = withRemoteCatalog(builtinProvider([builtin]), "https://pi.dev", 1000);
+			await refreshProvider(online, store);
+			const offline = withRemoteCatalog(builtinProvider([builtin]), "https://pi.dev", 1000);
+			await refreshProvider(offline, store, { allowNetwork: false });
+
+			for (const provider of [online, offline]) {
+				expect(provider.getAllModels?.()).toMatchObject([
+					{ id: "known", contextWindow: 2000, cost: { input: knownInput } },
+					{ id: "new", cost: { input: 2 } },
+				]);
+				expect(provider.getModels().map((entry) => entry.cost.input)).toEqual([knownInput, 2]);
+			}
+		},
+	);
 
 	it("treats unimplemented pi.dev catalog routes as an unavailable overlay", async () => {
 		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("not implemented", { status: 501 }));

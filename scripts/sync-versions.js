@@ -2,11 +2,9 @@
 
 /**
  * Validates lockstep versions for published packages, then synchronizes
- * exact internal dependency versions in all workspace packages, including private ones,
- * and in the apps next to the packages directory (`apps/*`), and gives the apps published in lockstep (Pi Roam) the
- * packages' version; the other apps are never published.
- * Only dependencies on published packages are rewritten: private packages, such as the
- * fixtures in Chord's examples, are referenced by path or git URL and must stay that way.
+ * exact internal dependency versions in all workspace packages, including private ones.
+ * Only dependencies on published packages are rewritten: private packages, such as
+ * fixtures, are referenced by path or git URL and must stay that way.
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,9 +13,6 @@ import { findPackageDirectories } from "./package-workspaces.mjs";
 import { getPublicWorkspacePackages } from "./release-packages.mjs";
 
 const GENERATED_PACKAGE_SUFFIXES = [join("coding-agent", "install-lock")];
-
-// Apps published at the packages' lockstep version.
-const LOCKSTEP_APPS = new Set(["@earendil-works/pi-roam"]);
 
 function readManifests(directories) {
 	return directories.map((directory) => {
@@ -32,9 +27,6 @@ const workspacePackages = readManifests(
 		(directory) => !GENERATED_PACKAGE_SUFFIXES.some((suffix) => directory.endsWith(suffix)),
 	),
 );
-// Apps pin the workspace packages exactly too; stale pins would make npm install them from the registry.
-const appRoot = join(dirname(packageRoot), "apps");
-const appPackages = existsSync(appRoot) ? readManifests(findPackageDirectories(appRoot)) : [];
 // Not a filter over workspacePackages: that walk also finds leftover build output, such as
 // packages/coding-agent/binaries/<platform>, which holds non-private copies of a package's manifest.
 const publishedPackages = readManifests(getPublicWorkspacePackages(packageRoot).map(({ directory }) => directory));
@@ -59,7 +51,7 @@ console.log("\nAll non-private packages are at the same version (lockstep).");
 
 let totalUpdates = 0;
 const updatedPackages = new Set();
-for (const pkg of [...workspacePackages, ...appPackages]) {
+for (const pkg of workspacePackages) {
 	for (const dependencyType of ["dependencies", "devDependencies", "optionalDependencies"]) {
 		const dependencies = pkg.data[dependencyType];
 		if (!dependencies) {
@@ -83,18 +75,6 @@ for (const pkg of [...workspacePackages, ...appPackages]) {
 			totalUpdates++;
 		}
 	}
-}
-
-// Pi Roam (apps/roam) is published with each release at the packages' version, by its own job (build-binaries.yml's
-// publish-pi-roam), so its version follows theirs; the other apps keep their own.
-const [lockstepVersion] = versions;
-for (const pkg of appPackages) {
-	if (!LOCKSTEP_APPS.has(pkg.data.name) || lockstepVersion === undefined || pkg.data.version === lockstepVersion) {
-		continue;
-	}
-	console.log(`\n${pkg.data.name}: version ${pkg.data.version} → ${lockstepVersion}`);
-	pkg.data.version = lockstepVersion;
-	updatedPackages.add(pkg);
 }
 
 for (const pkg of updatedPackages) {

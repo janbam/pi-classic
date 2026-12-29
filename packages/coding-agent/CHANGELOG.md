@@ -23,15 +23,21 @@
 
 ### Changed
 
+- `pi update` no longer looks for or installs a Pi: this fork has no releases, and upstream's would replace the build. It prints how to update the checkout. Updating extensions (`--extensions`, `--all`, `<source>`) and model catalogs (`--models`) works as before.
 - Changed `/tree` navigation: `enter` now navigates to the selected entry directly without a summary prompt; `tab` navigates and opens the branch summary menu. The `branchSummary.skipPrompt` setting no longer has an effect.
 - Changed default thinking keybindings: `Ctrl+H` toggles thinking block visibility (was `Ctrl+T`), and `Ctrl+T` cycles the thinking level (was `Shift+Tab`). The raw `0x08` backspace byte is never claimed by app actions, so Backspace keeps working in terminals that send BS; `Ctrl+H` fires via enhanced encodings (Kitty/CSI u).
 
 ### Fixed
 
+- Fixed OpenCode Go costs falling back to list prices once pi.dev's model list was newer than the build ([#15](https://github.com/janbam/pi-classic/issues/15)).
 - Fixed `--system-prompt ""` silently falling back to the built-in coding prompt: an explicit empty string now produces an empty base prompt with appends, context files, and skills still applied. `--append-system-prompt ""` likewise disables appended prompts entirely, replacing `APPEND_SYSTEM.md` discovery.
 - Fixed a large system prompt blocking compaction even with `compaction.compactSmallSessions` enabled. The recent-message budget now counts conversation history only.
 - Fixed a reopened or redrawn chat giving no sign that earlier messages were compacted: the summary is drawn below the messages it kept, so the "[earlier messages compacted]" box now shows there too, not only right after a compaction.
 - Fixed GLM-5.3 on Cloudflare offering `medium` thinking, which Cloudflare turns into `max`, and not offering `max`: the levels are now `low`, `high` and `max`.
+
+### Removed
+
+- Removed the "Update Available" notice for upstream releases, `pi update --force`, the `selfUpdateCommand` setting, and the `PI_SELF_UPDATE_COMMAND` and `PI_SKIP_VERSION_CHECK` environment variables.
 
 ## [1.12.0] - 2026-12-25
 

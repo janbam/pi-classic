@@ -1,6 +1,8 @@
 # Fork Modifications
 
-Deliberate behavioral divergences of this fork (`janbam/pi-mono`) from upstream. Each entry records what changed, why, and where the change lives.
+Deliberate behavioral divergences of this fork (once `janbam/pi-mono`, now `janbam/pi-classic`) from upstream. Each entry records what changed, why, and where the change lives.
+
+This file records the differences up to the split at v1.12.0 on 28 December 2026. Since then this is a hard fork: no upstream merges, so "upstream" and the merge notes below describe the past. Git history and the changelogs record later changes. Packages and apps named here that no longer exist (`packages/durable`, `packages/chord`, `packages/env`, `apps/`) were removed right after the split.
 
 ## Local pi-ai usage log
 
@@ -61,7 +63,9 @@ Implementation:
 
 Merge note: v1.3.0 moves OpenCode endpoints to `/inference` and `/inference/go`. The fork retains upstream's API selection, including Gemini's Google API and MiniMax's Anthropic API, while applying Go pricing only to costs. The GLM Chat Completions override still emits z-ai thinking fields without `clear_thinking`.
 
-Merge note: v1.6.0 splits model generation into source loading and provider definitions. The Go finalizer replaces the full `cost` object so a matched model cannot retain unscaled context tiers. This controls the bundled catalog. A newer pi.dev runtime overlay can still replace the bundled Go entries with nominal prices, including when loaded from the local catalog cache.
+Merge note: v1.6.0 splits model generation into source loading and provider definitions. The Go finalizer replaces the full `cost` object so a matched model cannot retain unscaled context tiers. This controls the bundled catalog.
+
+The pi.dev runtime overlay carries nominal prices. For a Go model the bundle knows, `keepLocalCosts` in `packages/coding-agent/src/core/remote-catalog-provider.ts` keeps the bundled cost and takes every other field from the overlay, online and from the local cache ([#15](https://github.com/janbam/pi-classic/issues/15)). A Go model newer than the build has no scaled cost yet and shows the nominal one until the next build. Test: `packages/coding-agent/test/remote-catalog-provider.test.ts`.
 
 ## /tree: Enter navigates directly, tab opens the summary menu
 
